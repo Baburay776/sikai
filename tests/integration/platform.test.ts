@@ -16,8 +16,8 @@ const answer = (q: PlayActivity["questions"][number], right = true): Response =>
   const o = p.items.map((_, i) => i);
   return { kind: "order", order: right ? o : o.reverse() };
 };
-const body = (a: PlayActivity, right: (i: number) => boolean = () => true): SyncBody => ({
-  runId: newId(), activityId: a.id, startedAt: new Date().toISOString(), finished: true,
+const body = (who: { id: string }, a: PlayActivity, right: (i: number) => boolean = () => true): SyncBody => ({
+  studentId: who.id, runId: newId(), activityId: a.id, startedAt: new Date().toISOString(), finished: true,
   attempts: a.questions.map((q, i) => ({ id: newId(), questionId: q.id, response: answer(q, right(i)), timeMs: 900, hints: 0, retries: 0, answeredAt: new Date().toISOString() })),
 });
 
@@ -83,7 +83,7 @@ describe("playing", () => {
     expect(before.missions).toHaveLength(3);
     expect(before.stars).toBe(0);
     const a = (await openActivity(s, before.missions[0]!.id))!;
-    const b = body(a, (i) => i !== 0);
+    const b = body(s, a, (i) => i !== 0);
     const r = await syncRun(s, b);
     expect(r).toMatchObject({ ok: true, completed: true, right: a.questions.length - 1, total: a.questions.length });
     const after = await overview(s);
@@ -94,7 +94,7 @@ describe("playing", () => {
   it("stores a resent run once, even when sent at the same time", async () => {
     const s = await student("HIMAL", "201");
     const a = (await openActivity(s, (await overview(s)).missions[0]!.id))!;
-    const b = body(a);
+    const b = body(s, a);
     await Promise.all(Array.from({ length: 5 }, () => syncRun(s, b)));
     await syncRun(s, { ...b, attempts: b.attempts.map((x) => ({ ...x, id: newId() })) });
     expect(await db.attempt.count({ where: { runId: b.runId } })).toBe(a.questions.length);
@@ -102,26 +102,27 @@ describe("playing", () => {
   it("keeps the first answer and resumes an unfinished run", async () => {
     const s = await student("HIMAL", "202");
     const a = (await openActivity(s, (await overview(s)).missions[0]!.id))!;
-    const b = body(a, () => false);
+    const b = body(s, a, () => false);
     await syncRun(s, { ...b, finished: false, attempts: b.attempts.slice(0, 1) });
     const cheat = { ...b, finished: true, attempts: [{ ...b.attempts[0]!, response: answer(a.questions[0]!) }] };
     expect(await syncRun(s, cheat)).toMatchObject({ completed: false, right: 0 });
-    expect((await openActivity(s, a.id))!.resume).toEqual({ runId: b.runId, answered: [{ questionId: a.questions[0]!.id, correct: false }] });
+    expect((await openActivity(s, a.id))!.resume).toMatchObject({ runId: b.runId, answered: [{ questionId: a.questions[0]!.id, correct: false }] });
     expect((await overview(s)).next?.id).toBe(a.id);
   });
   it("refuses another child's run, another class's activity and foreign questions", async () => {
     const [s, friend, older] = await Promise.all([student("HIMAL", "201"), student("HIMAL", "202"), student("HIMAL", "501")]);
     const mine = (await openActivity(s, (await overview(s)).missions[0]!.id))!;
     const theirs = (await openActivity(older, (await overview(older)).missions[0]!.id))!;
-    const b = body(mine);
+    const b = body(s, mine);
     await syncRun(s, b);
-    expect(await syncRun(friend, b)).toEqual({ ok: false, error: "forbidden" });
+    expect(await syncRun(friend, b)).toEqual({ ok: false, error: "other-student" });
+    expect(await syncRun(friend, { ...b, studentId: friend.id })).toEqual({ ok: false, error: "forbidden" });
     expect(await openActivity(s, theirs.id)).toBeNull();
-    expect(await syncRun(s, body(theirs))).toEqual({ ok: false, error: "forbidden" });
-    expect(await syncRun(s, { ...b, runId: newId(), attempts: body(theirs).attempts })).toEqual({ ok: false, error: "invalid" });
+    expect(await syncRun(s, body(s, theirs))).toEqual({ ok: false, error: "forbidden" });
+    expect(await syncRun(s, { ...b, runId: newId(), attempts: body(s, theirs).attempts })).toEqual({ ok: false, error: "invalid" });
   });
   it("ignores a client that claims its own result", () => {
-    const x = { runId: newId(), activityId: newId(), startedAt: new Date().toISOString(), finished: true, attempts: [], stars: 3 };
+    const x = { studentId: newId(), runId: newId(), activityId: newId(), startedAt: new Date().toISOString(), finished: true, attempts: [], stars: 3 };
     expect(syncSchema.safeParse(x).success).toBe(false);
   });
   it("hides anything not published", async () => {
@@ -140,7 +141,7 @@ describe("school isolation", () => {
   it("shows evidence to the child's teacher and principal, and to nobody else", async () => {
     const s = await student("HIMAL", "201");
     const a = (await openActivity(s, (await overview(s)).missions[0]!.id))!;
-    await syncRun(s, body(a));
+    await syncRun(s, body(s, a));
     const classId = (await listClasses(await staff("teacher@demo.test"))).find((c) => c.grade === 2)!.id;
     for (const email of ["teacher@demo.test", "admin@demo.test"]) {
       expect((await studentEvidence(await staff(email), s.id))?.total, email).toBe(a.questions.length);

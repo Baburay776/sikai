@@ -6,16 +6,17 @@
   --color-ivory: #fff7e6;
   --color-cream: #ffedc9;
   --color-paper: #fffdf8;
-  --color-ink: #3a2618;
-  --color-muted: #755c4a;
+  --color-ink: #1b2b45;
+  --color-muted: #56627a;
   --color-line: #f0dfc0;
-  --color-marigold: #fbb731;
-  --color-orange: #ef7c2f;
+  --color-marigold: #fba62b;
+  --color-orange: #f58a1f;
   --color-coral: #f2745f;
   --color-lavender: #c3b1ec;
   --color-sky: #a4d6ee;
   --color-leaf: #7dba72;
-  --color-rust: #a8441c;
+  --color-rust: #a8480a;
+  --color-link: #1d5fd1;
   --radius-card: 1.75rem;
   --shadow-card: 0 2px 0 #f0dfc0, 0 14px 30px -18px rgb(120 70 20 / 0.35);
   --animate-pop: pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
@@ -39,8 +40,8 @@
 @layer components {
   .card { @apply rounded-card bg-paper shadow-card; }
   .btn, .btn-main, .btn-soft { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 py-2 text-center font-display text-lg font-bold leading-tight transition-transform active:translate-y-0.5 disabled:opacity-50; }
-  .btn-main { @apply bg-marigold text-ink; box-shadow: 0 4px 0 #d98f12; }
-  .btn-main:active { box-shadow: 0 2px 0 #d98f12; }
+  .btn-main { @apply bg-marigold text-ink; box-shadow: 0 4px 0 #d97f0c; }
+  .btn-main:active { box-shadow: 0 2px 0 #d97f0c; }
   .btn-soft { @apply bg-cream text-ink; }
   .field { @apply min-h-13 w-full rounded-2xl border-2 border-line bg-white px-4 text-xl text-ink; }
   .field:focus { border-color: var(--color-orange); }
@@ -49,6 +50,9 @@
   .tile[data-on="true"] { border-color: var(--color-orange); background: #fff0d4; }
   .tile[data-good="true"] { border-color: #5e9c54; background: #e9f6e4; box-shadow: 0 4px 0 #bfdfb6; }
   .tile[data-out="true"] { opacity: 0.4; }
+  .link { @apply inline-flex min-h-11 items-center font-semibold text-link hover:underline; }
+  .input { @apply min-h-11 min-w-0 rounded-xl border-2 border-line bg-white px-3 text-ink; }
+  .btn-sm { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-cream px-4 font-semibold disabled:opacity-50; }
   .th { @apply px-3 py-2 text-left text-sm font-semibold text-muted; }
   .td { @apply px-3 py-3 align-middle; }
 }
@@ -69,5 +73,7 @@
   @page { size: A4; margin: 10mm; }
   body { background: white; }
   .no-print { display: none !important; }
+  .print-page { background: #fff !important; break-after: page; box-shadow: none !important; }
+  .print-page:last-child { break-after: auto; }
   .print-card { break-inside: avoid; box-shadow: none !important; border: 1px dashed #999; }
 }

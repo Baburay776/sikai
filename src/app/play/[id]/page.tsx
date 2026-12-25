@@ -8,5 +8,5 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const [activity, grade] = await Promise.all([openActivity(student, id), gradeOf(student)]);
   if (!activity) notFound();
   const quest = (grade ?? 1) >= 4;
-  return <div data-band={quest ? "quest" : "young"} data-calm={student.calmMotion} className="bg-ivory"><PlayerLoader activity={activity} lang={lang} sound={student.sound} dusk={quest} /></div>;
+  return <div data-band={quest ? "quest" : "young"} data-calm={student.calmMotion} className="bg-ivory"><PlayerLoader studentId={student.id} activity={activity} lang={lang} sound={student.sound} dusk={quest} /></div>;
 }

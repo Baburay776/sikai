@@ -7,6 +7,9 @@ import { bsDate, digits, nepalTime } from "@/lib/dates";
 import { responseSchema, type Response } from "@/lib/grading";
 import { pick, say, type Lang } from "@/lib/i18n";
 import { studentEvidence } from "@/server/staff";
+import { heatmap, listMarks, subjectsOf } from "@/server/teach";
+import { BandChip } from "../../../bits";
+import { MarkTable } from "../../../MarkTable";
 import { getT, requireStaff } from "@/server/session";
 
 /** What the child actually chose first, in words. */
@@ -25,15 +28,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const [staff, { lang, t }, { id }] = await Promise.all([requireStaff("TEACHER", "SCHOOL_ADMIN"), getT(), params]);
   const e = await studentEvidence(staff, id);
   if (!e) notFound();
+  const [map, marks, subjects] = await Promise.all([heatmap(staff, e.class.id), listMarks(staff, { studentId: id }), subjectsOf(e.class.grade)]);
   return (
     <>
-      <Link href={`/teacher/classes/${e.class.id}`} className="inline-flex min-h-11 items-center text-rust underline">{t("classN", { n: e.class.grade })} {e.class.section}</Link>
-      <div className="mb-5 flex items-center gap-3"><Avatar name={e.student.avatar} className="size-14" /><div><h1 className="text-3xl">{e.student.name}</h1><p className="text-muted">{t("studentId")}: {digits(e.student.code, lang)}</p></div></div>
+      <Link href={`/teacher/classes/${e.class.id}`} className="link">{t("classN", { n: e.class.grade })} {e.class.section}</Link>
+      <div className="mb-5 flex flex-wrap items-center gap-3"><Avatar name={e.student.avatar} className="size-14" /><div><h1 className="text-3xl">{e.student.name}</h1><p className="text-muted">{t("studentId")}: {digits(e.student.code, lang)}</p></div><Link href={`/teacher/reports/print?student=${id}`} className="btn-soft ml-auto">{t("reportCard")}</Link></div>
       {e.total === 0 ? <p className="card p-6 text-lg">{t("noAnswers")}</p> : (
         <>
           <h2 className="mb-2 text-xl">{t("byTopic")}</h2>
-          <div className="card mb-6 overflow-x-auto"><table className="w-full"><thead className="border-b border-line"><tr>{(["subject", "topic", "firstTry"] as const).map((k) => <th key={k} className="th" scope="col">{t(k)}</th>)}</tr></thead>
-            <tbody className="divide-y divide-line">{e.topics.map((x) => <tr key={x.subject.key + x.nameEn}><td className="td">{pick(x.subject, lang)}</td><td className="td">{pick(x, lang)}</td><td className="td">{digits(`${x.right} / ${x.answered}`, lang)}</td></tr>)}</tbody></table></div>
+          <div className="card mb-6 overflow-x-auto"><table className="w-full"><thead className="border-b border-line"><tr>{(["subject", "topic", "mastery", "firstTry"] as const).map((k) => <th key={k} className="th" scope="col">{t(k)}</th>)}</tr></thead>
+            <tbody className="divide-y divide-line">{e.topics.map((x) => <tr key={x.id}><td className="td">{pick(x.subject, lang)}</td><td className="td">{pick(x, lang)}</td><td className="td"><BandChip band={map?.cell(id, x.id)?.band ?? null} score={map?.cell(id, x.id)?.score ?? null} lang={lang} t={t} /></td><td className="td">{digits(`${x.right} / ${x.answered}`, lang)}</td></tr>)}</tbody></table></div>
           <h2 className="text-xl">{t("recentAnswers")}</h2><p className="mb-2 text-muted">{t("practiceOnly")} {e.total > e.attempts.length && t("showingLatest", { n: e.attempts.length })}</p>
           <div className="card overflow-x-auto"><table className="w-full min-w-4xl"><thead className="border-b border-line"><tr>{(["when", "topic", "question", "firstAnswer", "firstTry", "hintsUsed", "retries", "time"] as const).map((k) => <th key={k} className="th" scope="col">{t(k)}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">
@@ -51,6 +55,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             </tbody></table></div>
         </>
       )}
+      <h2 className="mt-7 mb-2 text-xl">{t("officialMarks")}</h2>
+      <MarkTable names={false} marks={marks.map((m) => { const x = subjects.find((k) => k.key === m.subjectKey); return { ...m, student: "", subject: x ? pick(x, lang) : m.subjectKey, approved: !!m.approvedAt }; })} lang={lang} />
     </>
   );
 }

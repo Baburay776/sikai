@@ -7,7 +7,7 @@ import { z } from "zod";
 import { AVATARS } from "@/components/art/avatarNames";
 import { db } from "@/server/db";
 import { loginCard, loginStaff, loginStudent } from "@/server/login";
-import { clientIp, currentSession, endSession, requireStaff, requireStudent, setLang, setSession, staffHome } from "@/server/session";
+import { clientIp, currentSession, endSession, OWN_PHONE_HOURS, requireStaff, requireStudent, setLang, setSession, staffHome } from "@/server/session";
 import { issueCards } from "@/server/staff";
 
 export type LoginState = { error?: "wrong" | "locked"; tries?: number };
@@ -17,17 +17,18 @@ export async function studentLoginAction(prev: LoginState, form: FormData): Prom
   const tries = (prev.tries ?? 0) + 1;
   const input = z.object({ school: short, code: short, pin: z.string().regex(/^\d{4}$/) }).safeParse(Object.fromEntries(form));
   if (!input.success) return { error: "wrong", tries };
-  const r = await loginStudent(input.data.school, input.data.code, input.data.pin, await clientIp());
+  const own = form.get("own") === "on";
+  const r = await loginStudent(input.data.school, input.data.code, input.data.pin, await clientIp(), own ? OWN_PHONE_HOURS : undefined);
   if (!r.ok) return { error: r.reason, tries };
-  await setSession(r.token);
+  await setSession(r.token, own === true);
   await setLang(r.language === "NE" ? "ne" : "en");
   redirect("/home");
 }
-export async function cardLoginAction(token: string): Promise<LoginState> {
+export async function cardLoginAction(token: string, own = false): Promise<LoginState> {
   if (!z.string().regex(/^[\w-]{43}$/).safeParse(token).success) return { error: "wrong" };
-  const r = await loginCard(token, await clientIp());
+  const r = await loginCard(token, await clientIp(), own === true ? OWN_PHONE_HOURS : undefined);
   if (!r.ok) return { error: r.reason };
-  await setSession(r.token);
+  await setSession(r.token, own === true);
   await setLang(r.language === "NE" ? "ne" : "en");
   redirect("/home");
 }

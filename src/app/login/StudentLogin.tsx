@@ -4,16 +4,20 @@ import { cardLoginAction, studentLoginAction } from "@/app/actions";
 import { Icon } from "@/components/art/Icon";
 import { translator, type Lang } from "@/lib/i18n";
 import { cardToken } from "@/lib/card";
+import { markSignedOut } from "@/lib/outbox";
 
 export function StudentLogin({ lang }: { lang: Lang }) {
   const t = translator(lang);
-  const [scan, setScan] = useState(false);
+  const [scan, setScan] = useState(false), [own, setOwn] = useState(false);
+  useEffect(() => { void markSignedOut(false).catch(() => {}); }, []); // this page only shows once the server has signed out too
   const [state, action, busy] = useActionState(studentLoginAction, {});
-  if (scan) return <Scanner lang={lang} onClose={() => setScan(false)} />;
+  if (scan) return <Scanner lang={lang} own={own} onClose={() => setScan(false)} />;
   return (
     <>
       <button type="button" className="btn-main min-h-16 w-full text-xl" onClick={() => setScan(true)}><Icon name="scan" className="size-8" />{t("scanCard")}</button>
-      <form action={action} className="mt-6 grid gap-4 border-t-2 border-line pt-5">
+      <label className="mt-4 flex min-h-11 items-center gap-3 text-lg"><input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} className="size-6 shrink-0" />{t("ownPhone")}</label>
+      <form action={action} className="mt-3 grid gap-4 border-t-2 border-line pt-5">
+        {own && <input type="hidden" name="own" value="on" />}
         <label className="grid gap-1 text-lg font-semibold">{t("schoolCode")}<input name="school" required maxLength={40} autoCapitalize="characters" autoComplete="off" spellCheck={false} className="field uppercase" /></label>
         <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-1 text-lg font-semibold">{t("studentId")}<input name="code" required maxLength={40} inputMode="numeric" autoComplete="off" className="field" /></label>
@@ -26,14 +30,14 @@ export function StudentLogin({ lang }: { lang: Lang }) {
   );
 }
 
-function Scanner({ lang, onClose }: { lang: Lang; onClose: () => void }) {
+function Scanner({ lang, own, onClose }: { lang: Lang; own: boolean; onClose: () => void }) {
   const t = translator(lang), video = useRef<HTMLVideoElement>(null);
   const [message, setMessage] = useState<"scanHelp" | "noCamera" | "notOurCard" | "openingCard" | "cardWrong" | "loginLocked">("scanHelp");
   const found = useCallback(async (token: string) => {
     setMessage("openingCard");
-    const r = await cardLoginAction(token);
+    const r = await cardLoginAction(token, own);
     if (r?.error) setMessage(r.error === "locked" ? "loginLocked" : "cardWrong");
-  }, []);
+  }, [own]);
   useEffect(() => {
     let stream: MediaStream | undefined, timer: ReturnType<typeof setTimeout>, stopped = false, last = "";
     (async () => {

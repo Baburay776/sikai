@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { PlayActivity, SyncBody } from "@/server/play";
+import { nextQuestion } from "@/lib/adapt";
 import { chime } from "@/lib/audio";
 import { isCorrect, type Response } from "@/lib/grading";
 import { say, translator, type Lang } from "@/lib/i18n";
@@ -17,28 +18,30 @@ import { PutInOrder } from "./PutInOrder";
 import { Quiz } from "./Quiz";
 import { useSaver } from "./useSaver";
 
-type Props = { activity: PlayActivity; lang: Lang; sound: boolean; dusk: boolean };
+export type PlayerProps = { studentId: string; activity: PlayActivity; lang: Lang; sound: boolean; dusk: boolean };
 
-export function Player({ activity, lang, sound, dusk }: Props) {
+export function Player({ studentId, activity, lang, sound, dusk }: PlayerProps) {
   const t = translator(lang), { questions, lesson, subjectKey } = activity;
-  const [run] = useState(() => ({ runId: activity.resume?.runId ?? newId(), activityId: activity.id, startedAt: new Date().toISOString() }));
+  const [run] = useState(() => ({ studentId, runId: activity.resume?.runId ?? newId(), activityId: activity.id, startedAt: new Date().toISOString() }));
   const before = activity.resume?.answered ?? [];
   const [todo] = useState(() => questions.filter((q) => !before.some((a) => a.questionId === q.id)));
   const [slide, setSlide] = useState(0);
   const [stage, setStage] = useState<"lesson" | "game" | "end">(todo.length === 0 ? "end" : before.length ? "game" : "lesson");
-  const [at, setAt] = useState(0);
+  const [results, setResults] = useState<boolean[]>([]); // this sitting, in order
+  const [asked, setAsked] = useState<string[]>([]);
+  const [q, setQ] = useState(todo[0]);
   const [right, setRight] = useState(before.filter((a) => a.correct).length);
   const saver = useSaver(run);
   const total = questions.length;
 
   // Every answer was saved last time, but the run was never closed: close it now.
   const finish = saver.finish;
-  useEffect(() => { if (todo.length === 0) finish(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (todo.length === 0) finish(right, total); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const next = () => { if (at + 1 < todo.length) setAt(at + 1); else { chime("done", sound); setStage("end"); } };
+  const next = () => { const more = nextQuestion(todo.filter((x) => !asked.includes(x.id)), results); if (more) setQ(more); else { chime("done", sound); setStage("end"); } };
   const status = (
     <span role="status" className="text-sm text-muted">
-      {saver.state === "saving" ? t("saving") : saver.state === "saved" ? <span className="inline-flex items-center gap-1"><Icon name="check" className="size-4" />{t("saved")}</span> : saver.state === "waiting" ? t("notSaved") : saver.state === "refused" ? t("saveRefused") : ""}
+      {saver.state === "saving" ? t("saving") : saver.state === "saved" ? <span className="inline-flex items-center gap-1"><Icon name="check" className="size-4" />{t("saved")}</span> : saver.state === "waiting" ? t("notSaved") : saver.state === "signed-out" ? t("signInToSend") : saver.state === "refused" ? t("saveRefused") : ""}
       {saver.state === "waiting" && <button type="button" className="ml-2 min-h-11 font-semibold text-rust underline" onClick={saver.retry}>{t("tryNow")}</button>}
     </span>
   );
@@ -103,16 +106,18 @@ export function Player({ activity, lang, sound, dusk }: Props) {
     );
   }
 
-  const q = todo[at]!, number = before.length + at + 1;
+  if (!q) return null;
+  const number = before.length + asked.length + (asked.includes(q.id) ? 0 : 1);
   return (
     <main className="flex min-h-dvh flex-col">
       {top((number - 1) / total)}
       <Question
         key={q.id} question={q} lang={lang} sound={sound} subjectKey={subjectKey} label={t("questionOf", { n: number, total })} status={status} onNext={next}
         onAnswered={(a, ok) => {
-          if (ok) setRight((r) => r + 1);
-          saver.add(a);
-          if (at + 1 === todo.length) saver.finish();
+          if (ok) setRight(right + 1);
+          setResults([...results, ok]); setAsked([...asked, q.id]);
+          saver.add(a, ok);
+          if (asked.length + 1 === todo.length) saver.finish(right + (ok ? 1 : 0), total);
         }}
       />
     </main>
@@ -148,7 +153,7 @@ function Question({ question, lang, sound, subjectKey, label, status, onAnswered
   };
   return (
     <>
-      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-4 py-5">
+      <div data-question={question.id} className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-4 py-5">
         <div className="flex items-center justify-between gap-3"><p className="text-base text-muted">{label}</p>{status}</div>
         <div className="flex items-center justify-center gap-3">
           <h1 className="text-center text-2xl sm:text-3xl">{prompt}</h1>

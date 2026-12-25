@@ -3,14 +3,14 @@ import { db } from "./db";
 import { hashSecret, newPin, newToken, sha256 } from "./crypto";
 import { nepalDay } from "@/lib/dates";
 
-type Staff = { id: string; schoolId: string | null; role: "TEACHER" | "SCHOOL_ADMIN" | "SUPER_ADMIN" };
-const isId = (s: string) => z.uuid().safeParse(s).success;
+export type Staff = { id: string; schoolId: string | null; role: "TEACHER" | "SCHOOL_ADMIN" | "SUPER_ADMIN" };
+export const isId = (s: string) => z.uuid().safeParse(s).success;
 
 /**
  * The classes a member of staff may see. Every query about children starts here.
  * Platform staff (SUPER_ADMIN) get none: they do not need children's records.
  */
-function classScope(staff: Staff) {
+export function classScope(staff: Staff) {
   if (!staff.schoolId || staff.role === "SUPER_ADMIN") return null;
   const own = { schoolId: staff.schoolId, academicYear: { isCurrent: true } };
   return staff.role === "SCHOOL_ADMIN" ? own : { ...own, teachers: { some: { teacherId: staff.id } } };
@@ -35,14 +35,14 @@ export async function classDetail(staff: Staff, classId: string) {
   if (!cls) return null;
   const where = { schoolId: cls.schoolId, studentId: { in: cls.enrollments.map((e) => e.studentId) } };
   const [answers, runs] = await Promise.all([
-    db.attempt.groupBy({ by: ["studentId", "correct"], where, _count: true, _max: { receivedAt: true } }),
+    db.attempt.groupBy({ by: ["studentId", "correct"], where, _count: true, _max: { answeredAt: true } }),
     db.missionRun.groupBy({ by: ["studentId"], where: { ...where, completedAt: { not: null } }, _count: true }),
   ]);
   return {
     id: cls.id, grade: cls.grade, section: cls.section, school: { code: cls.school.code, nameEn: cls.school.nameEn, nameNe: cls.school.nameNe },
     students: cls.enrollments.map(({ student: s }) => {
       const own = answers.filter((a) => a.studentId === s.id);
-      const last = own.map((a) => +a._max.receivedAt!);
+      const last = own.map((a) => +a._max.answeredAt!);
       return {
         id: s.id, code: s.code, name: s.name, avatar: s.avatar,
         answered: own.reduce((n, a) => n + a._count, 0), right: own.find((a) => a.correct)?._count ?? 0,
@@ -61,13 +61,13 @@ export async function studentEvidence(staff: Staff, studentId: string, take = 50
   });
   if (!student) return null;
   const attempts = await db.attempt.findMany({
-    where: { studentId, schoolId: staff.schoolId! }, orderBy: { receivedAt: "desc" },
+    where: { studentId, schoolId: staff.schoolId! }, orderBy: { answeredAt: "desc" },
     include: { question: true, objective: { include: { topic: { include: { unit: { include: { subject: true } } } } } } },
   });
-  const topics = new Map<string, { nameEn: string; nameNe: string; subject: { key: string; nameEn: string; nameNe: string }; answered: number; right: number }>();
+  const topics = new Map<string, { id: string; nameEn: string; nameNe: string; subject: { key: string; nameEn: string; nameNe: string }; answered: number; right: number }>();
   for (const a of attempts) {
     const t = a.objective.topic;
-    const row = topics.get(t.id) ?? { nameEn: t.nameEn, nameNe: t.nameNe, subject: t.unit.subject, answered: 0, right: 0 };
+    const row = topics.get(t.id) ?? { id: t.id, nameEn: t.nameEn, nameNe: t.nameNe, subject: t.unit.subject, answered: 0, right: 0 };
     row.answered++;
     if (a.correct) row.right++;
     topics.set(t.id, row);
@@ -105,7 +105,7 @@ export async function schoolOverview(staff: Staff, now = new Date()) {
     db.staff.findMany({ where: { schoolId, role: "TEACHER", active: true }, orderBy: { name: "asc" }, include: { classes: { where: { class: { academicYear: { isCurrent: true } } }, include: { class: true } } } }),
     db.student.count({ where: { schoolId, active: true } }),
     db.academicYear.findFirst({ where: { schoolId, isCurrent: true } }),
-    db.attempt.findMany({ where: { schoolId, receivedAt: { gte: dayStart } }, distinct: ["studentId"], select: { studentId: true } }),
+    db.attempt.findMany({ where: { schoolId, answeredAt: { gte: dayStart } }, distinct: ["studentId"], select: { studentId: true } }),
   ]);
   return { classes, teachers, students, year, activeToday: today.length };
 }

@@ -13,7 +13,7 @@ async function open(owner: { staffId: string } | { studentId: string }, hours: n
   return { token, expiresAt };
 }
 
-export async function loginStudent(schoolCode: string, code: string, pin: string, ip: string): Promise<Result> {
+export async function loginStudent(schoolCode: string, code: string, pin: string, ip: string, hours = 8): Promise<Result> {
   schoolCode = schoolCode.trim().toUpperCase();
   code = code.trim().toUpperCase();
   const key = `student:${sha256(`${schoolCode}/${code}`)}`;
@@ -21,15 +21,15 @@ export async function loginStudent(schoolCode: string, code: string, pin: string
   const student = await db.student.findFirst({ where: { code, active: true, school: { code: schoolCode, active: true } } });
   if (!(student ? await checkSecret(pin, student.pinHash) : await checkNobody(pin))) return { ok: false, reason: "wrong" };
   await Promise.all([clearAttempts(key), refundAddress(ip)]);
-  return { ok: true, language: student!.language, ...(await open({ studentId: student!.id }, 8)) };
+  return { ok: true, language: student!.language, ...(await open({ studentId: student!.id }, hours)) };
 }
 
-export async function loginCard(token: string, ip: string): Promise<Result> {
+export async function loginCard(token: string, ip: string, hours = 8): Promise<Result> {
   if (!(await allowAddress(ip))) return { ok: false, reason: "locked" };
   const student = await db.student.findFirst({ where: { cardHash: sha256(token), active: true, school: { active: true } } });
   if (!student) return { ok: false, reason: "wrong" };
   await refundAddress(ip);
-  return { ok: true, language: student.language, ...(await open({ studentId: student.id }, 8)) };
+  return { ok: true, language: student.language, ...(await open({ studentId: student.id }, hours)) };
 }
 
 export async function loginStaff(email: string, password: string, ip: string): Promise<Result> {

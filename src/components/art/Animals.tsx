@@ -16,29 +16,34 @@ export function Avatar({ name, className = "size-12" }: { name: string; classNam
   return <svg viewBox="0 0 64 64" className={`${className} shrink-0 rounded-full`} style={{ background: bg }} aria-hidden><g transform="translate(5 5) scale(.84)">{art}</g></svg>;
 }
 
-/** Habre, the red panda, in a Dhaka topi. */
-export function Habre({ className = "w-40", wave = false, cheer = false }: { className?: string; wave?: boolean; cheer?: boolean }) {
-  const paw = (d: string) => <path d={d} fill="none" stroke="#4a2c1d" strokeWidth="19" strokeLinecap="round" />;
+/** Habre, the red panda, dressed for graduation. */
+export function Habre({ className = "w-40", wave = false, cheer = false, book = false }: { className?: string; wave?: boolean; cheer?: boolean; book?: boolean }) {
+  const arm = (d: string) => <><path d={d} fill="none" stroke="#22375c" strokeWidth="24" strokeLinecap="round" /><path d={d} fill="none" stroke="#22375c" strokeWidth="24" strokeLinecap="round" /></>;
+  const paw = (x: number, y: number) => <circle cx={x} cy={y} r="13" fill="#4a2c1d" />;
   return (
     <svg viewBox="0 0 220 240" className={className} aria-hidden>
-      <ellipse cx="108" cy="228" rx="72" ry="8" fill="#3a2618" opacity=".12" />
-      <path d="M150 208c44 6 62-28 52-66" fill="none" stroke="#c65a26" strokeWidth="30" strokeLinecap="round" />
-      <path d="M150 208c44 6 62-28 52-66" fill="none" stroke="#f0b06a" strokeWidth="30" strokeDasharray="11 17" strokeDashoffset="-12" />
-      <path d="M108 122c-38 0-52 34-48 74 2 22 18 30 48 30s46-8 48-30c4-40-10-74-48-74z" fill="#c65a26" />
-      <path d="M108 142c-22 0-30 22-28 46 1 17 10 25 28 25s27-8 28-25c2-24-6-46-28-46z" fill="#5a3422" />
-      <ellipse cx="80" cy="222" rx="21" ry="11" fill="#4a2c1d" /><ellipse cx="136" cy="222" rx="21" ry="11" fill="#4a2c1d" />
-      {cheer ? paw("M68 156 38 122") : paw("M68 152c-9 13-9 25 2 38")}
-      <g className={wave ? "wave" : undefined}>{wave || cheer ? paw("M148 154l32-36") : paw("M148 152c9 13 9 25-2 38")}</g>
-      <path d="M50 60 48 22l36 18zM166 60l2-38-36 18z" fill="#fff" stroke="#a8441c" strokeWidth="7" strokeLinejoin="round" />
-      <ellipse cx="108" cy="88" rx="66" ry="54" fill="#c65a26" />
-      <path d="M52 82c3-22 28-24 36-9 0 16-26 25-36 9zM164 82c-3-22-28-24-36-9 0 16 26 25 36 9z" fill="#fff" />
-      <path d="M66 98c-6 10-8 20-4 28M150 98c6 10 8 20 4 28" stroke="#8f3a17" strokeWidth="9" fill="none" strokeLinecap="round" />
-      <ellipse cx="108" cy="113" rx="33" ry="24" fill="#fff" />
-      <circle cx="80" cy="86" r="8" fill="#2a1a10" /><circle cx="136" cy="86" r="8" fill="#2a1a10" /><circle cx="83" cy="83" r="2.800" fill="#fff" /><circle cx="139" cy="83" r="2.800" fill="#fff" />
-      <ellipse cx="108" cy="102" rx="10" ry="7" fill="#2a1a10" />
-      {cheer ? <path d="M95 114c3 16 23 16 26 0z" fill="#8c2f2a" /> : <path d="M96 115c4 7 20 7 24 0" fill="none" stroke="#2a1a10" strokeWidth="4" strokeLinecap="round" />}
-      <path d="M74 44 82 12c16-8 42-6 56 4l4 28c-20-8-48-8-68 0z" fill="#d6455a" /><path d="M74 44c20-8 48-8 68 0l-1-9c-20-7-46-7-65 0z" fill="#7b2440" />
-      <path d="m88 26 7-8 7 8-7 8zM106 24l7-8 7 8-7 8zM123 27l6-7 6 7-6 6z" fill="#fbd35c" />
+      <ellipse cx="108" cy="228" rx="72" ry="8" fill="#1b2b45" opacity=".12" />
+      <path d="M150 208c44 6 62-28 52-66" fill="none" stroke="#d9631e" strokeWidth="30" strokeLinecap="round" />
+      <path d="M150 208c44 6 62-28 52-66" fill="none" stroke="#f7bd7c" strokeWidth="30" strokeDasharray="11 17" strokeDashoffset="-12" />
+      <ellipse cx="80" cy="220" rx="22" ry="12" fill="#4a2c1d" /><ellipse cx="136" cy="220" rx="22" ry="12" fill="#4a2c1d" />
+      <path d="M108 122c-34 0-46 30-54 88 34 12 74 12 108 0-8-58-20-88-54-88z" fill="#2c4672" />
+      <path d="M54 210c34 12 74 12 108 0l-1-8c-34 11-72 11-106 0z" fill="#f58a1f" />
+      <path d="M88 130c2 24 8 40 20 52 12-12 18-28 20-52z" fill="#fff" />
+      <path d="M80 132c4 26 12 44 28 60 16-16 24-34 28-60l-10-3c-2 22-8 36-18 48-10-12-16-26-18-48z" fill="#f58a1f" />
+      {cheer ? <g>{arm("M72 156 44 128")}{paw(38, 120)}</g> : <g>{arm("M70 156c-6 10-6 20 6 28")}{!book && paw(80, 190)}</g>}
+      <g className={wave ? "wave" : undefined}>{wave || cheer ? <>{arm("M146 156l26-30")}{paw(180, 117)}</> : <>{arm("M146 156c6 10 6 20-6 28")}{!book && paw(136, 190)}</>}</g>
+      {book && !cheer && <g transform="rotate(-4 104 186)"><rect x="72" y="162" width="62" height="50" rx="4" fill="#1d5fd1" /><path d="M78 162v50" stroke="#16489f" strokeWidth="4" /><path d="M74 212h58" stroke="#fff" strokeWidth="4" /><text x="106" y="192" textAnchor="middle" fontSize="16" fontWeight="700" fill="#fff" fontFamily="Baloo 2, sans-serif">SikAI</text><circle cx="72" cy="194" r="11" fill="#4a2c1d" />{!wave && <circle cx="136" cy="190" r="11" fill="#4a2c1d" />}</g>}
+      <path d="M50 62 46 26l38 16zM166 62l4-36-38 16z" fill="#fff" stroke="#b34a14" strokeWidth="7" strokeLinejoin="round" />
+      <ellipse cx="108" cy="90" rx="67" ry="54" fill="#e2702a" />
+      <path d="M108 38c-10 12-12 24-8 36h16c4-12 2-24-8-36z" fill="#c9561a" />
+      <path d="M50 84c3-22 30-24 38-9 0 16-28 25-38 9zM166 84c-3-22-30-24-38-9 0 16 28 25 38 9z" fill="#fff" />
+      <path d="M62 100c-4 9-5 17-2 24M154 100c4 9 5 17 2 24" stroke="#b34a14" strokeWidth="9" fill="none" strokeLinecap="round" />
+      <ellipse cx="108" cy="114" rx="34" ry="24" fill="#fff" />
+      <circle cx="80" cy="88" r="9.500" fill="#2a1a10" /><circle cx="136" cy="88" r="9.500" fill="#2a1a10" /><circle cx="83.500" cy="84.500" r="3.500" fill="#fff" /><circle cx="139.500" cy="84.500" r="3.500" fill="#fff" />
+      <ellipse cx="60" cy="110" rx="8" ry="5" fill="#f58f86" opacity=".6" /><ellipse cx="156" cy="110" rx="8" ry="5" fill="#f58f86" opacity=".6" />
+      <ellipse cx="108" cy="103" rx="10" ry="7" fill="#2a1a10" />
+      {cheer || wave ? <path d="M93 114c3 18 27 18 30 0z" fill="#8c2f2a" /> : <path d="M96 116c4 7 20 7 24 0" fill="none" stroke="#2a1a10" strokeWidth="4" strokeLinecap="round" />}
+      <path d="M74 32v18c20-9 48-9 68 0V32z" fill="#22375c" /><path d="M108 4 174 28l-66 22-66-22z" fill="#2c4672" /><path d="M108 27c26 2 48 4 52 8v18" fill="none" stroke="#fbb731" strokeWidth="4" strokeLinecap="round" /><path d="M155 52h10l2 16h-14z" fill="#fbb731" />
     </svg>
   );
 }

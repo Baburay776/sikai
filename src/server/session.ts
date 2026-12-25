@@ -16,12 +16,13 @@ export async function clientIp() {
   const h = await headers();
   return h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
 }
-export async function setSession(token: string) {
+export const OWN_PHONE_HOURS = 30 * 24;
+export async function setSession(token: string, ownPhone = false) {
   const jar = await cookies();
   const old = jar.get(COOKIE)?.value;
   if (old) await closeSession(old);
-  // No expiry: the cookie goes when the browser closes, which suits shared devices. The server also expires it.
-  jar.set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: await isHttps(), path: "/" });
+  // On a shared device the cookie goes when the browser closes. On the child's own phone it lasts 30 days.
+  jar.set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: await isHttps(), path: "/", ...(ownPhone && { maxAge: OWN_PHONE_HOURS * 3600 }) });
 }
 export async function endSession() {
   const jar = await cookies();

@@ -17,5 +17,5 @@ export async function POST(request: Request) {
   const body = syncSchema.safeParse(json);
   if (!body.success) return reply({ error: "invalid" }, 400);
   const result = await syncRun(session.student, body.data);
-  return result.ok ? reply(result) : reply(result, result.error === "forbidden" ? 403 : 400);
+  return result.ok ? reply(result) : reply(result, result.error === "forbidden" ? 403 : result.error === "other-student" ? 409 : 400);
 }

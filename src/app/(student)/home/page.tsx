@@ -9,6 +9,7 @@ import { adDate, bsDate, digits } from "@/lib/dates";
 import { pick } from "@/lib/i18n";
 import { overview } from "@/server/play";
 import { getT, requireStudent } from "@/server/session";
+import { PhoneApp } from "@/components/app/PhoneApp";
 import { ActivityRow } from "../ActivityRow";
 
 export const metadata = { title: "Home" };
@@ -25,6 +26,7 @@ export default async function Home() {
         <div className="mr-auto min-w-40"><h1 className="text-2xl sm:text-3xl">{t("namaste", { name: student.name })}</h1><p className="text-base text-muted">{o.grade && `${t("classN", { n: o.grade })} · `}{bsDate(now, lang)} · {adDate(now, lang)}</p></div>
         <ListenButton text={spoken} lang={lang} /><LangToggle lang={lang} />
       </header>
+      <PhoneApp lang={lang} studentId={student.id} small />
       {all === 0 ? (
         <section className="card p-8 text-center"><Habre className="mx-auto w-40" wave /><p className="mt-4 text-xl">{t("noMissions")}</p></section>
       ) : (

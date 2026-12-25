@@ -6,6 +6,7 @@ import { isPlayable, lessonSchema, payloadSchema } from "@/lib/content-schema";
 import { badges, bestStreak, starsFor, streak } from "@/lib/rewards";
 import { pickMissions } from "@/lib/missions";
 import { nepalDay } from "@/lib/dates";
+import { mastery } from "@/lib/mastery";
 
 type Who = { id: string; schoolId: string };
 const PLAYABLE = ["QUIZ", "MATCH", "ORDER"] as const;
@@ -28,13 +29,18 @@ const visible = (grade: number) => ({
 
 export async function overview(student: Who, now = new Date()) {
   const grade = await gradeOf(student);
-  const [activities, runs] = await Promise.all([
+  const [activities, runs, assigned, evidence] = await Promise.all([
     grade === null ? [] : db.activity.findMany({
       where: visible(grade),
       include: { topic: { include: { unit: { include: { subject: true } } } }, _count: { select: { questions: { where: { question: { status: "PUBLISHED" } } } } } },
       orderBy: [{ topic: { unit: { subject: { position: "asc" } } } }, { topic: { unit: { position: "asc" } } }, { topic: { position: "asc" } }, { position: "asc" }],
     }),
     db.missionRun.findMany({ where: { studentId: student.id, schoolId: student.schoolId }, orderBy: { startedAt: "desc" } }),
+    db.assignment.findMany({ where: { studentId: student.id, schoolId: student.schoolId }, orderBy: { createdAt: "asc" } }),
+    db.attempt.findMany({
+      where: { studentId: student.id, schoolId: student.schoolId }, orderBy: { answeredAt: "desc" }, take: 400,
+      select: { questionId: true, correct: true, hints: true, difficulty: true, answeredAt: true, objective: { select: { topicId: true } } },
+    }),
   ]);
   const today = nepalDay(now);
   const list = activities.map((a) => {
@@ -51,7 +57,16 @@ export async function overview(student: Who, now = new Date()) {
       open: mine[0] && !mine[0].completedAt ? mine[0].startedAt : null,
     };
   });
-  const missions = pickMissions(list, today);
+  // Teacher's choices first (kept on the list all day once done), then one topic to revise, then new work.
+  const chosen = assigned.filter((x) => !x.doneAt || nepalDay(x.doneAt) === today).flatMap((x) => list.find((a) => a.id === x.activityId) ?? []);
+  const earlier = evidence.filter((e) => nepalDay(e.answeredAt) < today);
+  const weakest = [...new Set(earlier.map((e) => e.objective.topicId))]
+    .map((id) => ({ id, m: mastery(earlier.filter((e) => e.objective.topicId === id).map((e) => ({ ...e, at: e.answeredAt }))) }))
+    .filter((x) => x.m.band === "support").sort((a, b) => a.m.score! - b.m.score!)[0];
+  const revise = list.filter((a) => a.topic.id === weakest?.id && a.firstDoneDay !== null && a.firstDoneDay < today).slice(0, 1);
+  const first = [...new Set([...chosen, ...revise])].slice(0, 5);
+  const missions = [...first, ...pickMissions(list.filter((a) => !first.includes(a)), today, Math.max(0, 3 - first.length))]
+    .map((m) => ({ ...m, why: chosen.includes(m) ? ("teacher" as const) : revise.includes(m) ? ("revise" as const) : null }));
   const started = list.filter((a) => a.open).sort((a, b) => +b.open! - +a.open!)[0];
   const subjects = [...new Map(list.map((a) => [a.subjectKey, a.subject])).values()].map((s) => {
     const own = list.filter((a) => a.subjectKey === s.key);
@@ -89,13 +104,27 @@ export async function openActivity(student: Who, activityId: string) {
   return {
     id: a.id, template: a.template, nameEn: a.nameEn, nameNe: a.nameNe, subjectKey: a.topic.unit.subject.key,
     topic: { nameEn: a.topic.nameEn, nameNe: a.topic.nameNe }, lesson: lessonSchema.parse(a.topic.lesson),
-    questions: a.questions.map((q) => ({ id: q.questionId, payload: payloadSchema.parse(q.question.payload) })),
+    questions: a.questions.map((q) => ({ id: q.questionId, difficulty: q.question.difficulty, payload: payloadSchema.parse(q.question.payload) })),
     resume: last && !last.completedAt ? { runId: last.id, answered: last.attempts } : null,
   };
 }
 export type PlayActivity = NonNullable<Awaited<ReturnType<typeof openActivity>>>;
 
+/** Everything the phone app needs to play this class's missions without internet. */
+export async function offlinePack(student: Who & { name: string; avatar: string; sound: boolean; calmMotion: boolean }, now = new Date()) {
+  const o = await overview(student, now);
+  const opened = await Promise.all(o.activities.map((a) => openActivity(student, a.id)));
+  return {
+    student: { id: student.id, name: student.name, avatar: student.avatar, sound: student.sound, calmMotion: student.calmMotion, grade: o.grade },
+    day: nepalDay(now), stars: o.stars,
+    missions: o.missions.map((m) => ({ id: m.id, doneToday: m.doneToday })),
+    activities: opened.flatMap((a, i) => (a ? [{ ...a, subject: o.activities[i]!.subject, stars: o.activities[i]!.stars }] : [])),
+  };
+}
+export type OfflinePack = Awaited<ReturnType<typeof offlinePack>>;
+
 export const syncSchema = z.object({
+  studentId: z.uuid(), // who played; on a shared phone this may not be who is signed in
   runId: z.uuid(),
   activityId: z.uuid(),
   startedAt: z.iso.datetime(),
@@ -107,10 +136,11 @@ export const syncSchema = z.object({
   }).strict()).max(50),
 }).strict();
 export type SyncBody = z.infer<typeof syncSchema>;
-export type SyncResult = { ok: true; completed: boolean; stars: number; right: number; total: number } | { ok: false; error: "forbidden" | "invalid" };
+export type SyncResult = { ok: true; completed: boolean; stars: number; right: number; total: number } | { ok: false; error: "forbidden" | "invalid" | "other-student" };
 
 /** Stores a child's answers. Safe to repeat: the same run and attempts are stored once. */
 export async function syncRun(student: Who, body: SyncBody, now = new Date()): Promise<SyncResult> {
+  if (body.studentId !== student.id) return { ok: false, error: "other-student" };
   const grade = await gradeOf(student);
   const activity = await db.activity.findFirst({
     // Archived is allowed so a child is not cut off if content is retired mid-game.
@@ -120,7 +150,8 @@ export async function syncRun(student: Who, body: SyncBody, now = new Date()): P
   if (!activity) return { ok: false, error: "forbidden" };
   const byId = new Map(activity.questions.map((q) => [q.questionId, q.question]));
   if (body.attempts.some((a) => !byId.has(a.questionId) || byId.get(a.questionId)!.status === "DRAFT")) return { ok: false, error: "invalid" };
-  const past = (iso: string) => new Date(Math.min(+new Date(iso), +now)); // device clocks can run ahead
+  // Offline play counts on the day it happened. A device clock that is ahead, or over 30 days behind, is not believed.
+  const past = (iso: string) => { const at = +new Date(iso); return at <= +now && +now - at < 30 * 86_400_000 ? new Date(at) : now; };
 
   const rows: Prisma.AttemptCreateManyInput[] = [];
   for (const a of body.attempts) {
@@ -148,8 +179,9 @@ export async function syncRun(student: Who, body: SyncBody, now = new Date()): P
     const answered = new Set(saved.map((a) => a.questionId));
     const whole = saved.length > 0 && activity.questions.every((q) => q.question.status !== "PUBLISHED" || answered.has(q.questionId));
     if (!body.finished || !whole) return { ok: true, completed: false, stars: 0, right, total: saved.length } as const;
-    const stars = starsFor(right, saved.length);
-    await tx.missionRun.update({ where: { id: run.id }, data: { completedAt: now, stars } });
+    const stars = starsFor(right, saved.length), end = new Date(Math.max(+run.startedAt, ...saved.map((a) => +a.answeredAt)));
+    await tx.missionRun.update({ where: { id: run.id }, data: { completedAt: end, stars } });
+    await tx.assignment.updateMany({ where: { studentId: student.id, schoolId: student.schoolId, activityId: activity.id, doneAt: null }, data: { doneAt: end } });
     return { ok: true, completed: true, stars, right, total: saved.length } as const;
   });
 }

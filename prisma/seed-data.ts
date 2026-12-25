@@ -58,11 +58,15 @@ const AVATARS = ["panda", "rhino", "danphe", "yak", "tiger", "elephant"];
 
 /** Two invented schools. All people are made up. */
 export async function seedDemo(db: PrismaClient) {
-  if (await db.school.findUnique({ where: { code: "HIMAL" } })) return false;
+  const look = { nameEn: "Bodhi Sansaar School (Demo)", nameNe: "बोधि संसार विद्यालय (नमुना)", taglineEn: "Learn Today, Lead Tomorrow", taglineNe: "आज सिकौँ, भोलि नेतृत्व गरौँ" };
+  if (await db.school.findUnique({ where: { code: "HIMAL" } })) {
+    await db.school.updateMany({ where: { code: "HIMAL", nameEn: "Himal Demo School" }, data: look }); // demo made before branding
+    return false;
+  }
   const [password, pin] = await Promise.all([hashSecret(DEMO_PASSWORD), hashSecret(DEMO_PIN)]);
   const year = { bsYear: 2083, startsOn: new Date("2026-04-14"), endsOn: new Date("2027-04-13"), isCurrent: true };
 
-  const himal = await db.school.create({ data: { code: "HIMAL", nameEn: "Himal Demo School", nameNe: "हिमाल नमुना विद्यालय", academicYears: { create: year } }, include: { academicYears: true } });
+  const himal = await db.school.create({ data: { code: "HIMAL", ...look, academicYears: { create: year } }, include: { academicYears: true } });
   const taal = await db.school.create({ data: { code: "TAAL", nameEn: "Taal Demo School", nameNe: "ताल नमुना विद्यालय", academicYears: { create: year } }, include: { academicYears: true } });
   const staff = (schoolId: string | null, role: "TEACHER" | "SCHOOL_ADMIN" | "SUPER_ADMIN", name: string, email: string) =>
     db.staff.create({ data: { schoolId, role, name, email, passwordHash: password } });

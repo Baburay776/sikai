@@ -10,8 +10,8 @@ import "@fontsource/mukta/devanagari-600.css";
 import "./globals.css";
 import { getLang } from "@/server/session";
 
-export const metadata: Metadata = { title: { default: "SikAI", template: "%s · SikAI" }, description: "Learn by playing. Classes 1 to 5, in Nepali and English.", icons: "/icon.svg" };
-export const viewport: Viewport = { themeColor: "#fbb731", width: "device-width", initialScale: 1 };
+export const metadata: Metadata = { title: { default: "SikAI", template: "%s · SikAI" }, description: "Learn by playing. Classes 1 to 5, in Nepali and English.", icons: { icon: "/icon.svg", apple: "/icon-apple.png" }, appleWebApp: { capable: true, title: "SikAI" } };
+export const viewport: Viewport = { themeColor: "#fba62b", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang={await getLang()}><body>{children}</body></html>;

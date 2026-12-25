@@ -38,17 +38,19 @@ enum Template {
 // database itself refuses a row that links two schools.
 
 model School {
-  id              String          @id @default(uuid()) @db.Uuid
-  code            String          @unique
+  id              String         @id @default(uuid()) @db.Uuid
+  code            String         @unique
   nameEn          String
   nameNe          String
-  defaultLanguage Lang            @default(NE)
-  active          Boolean         @default(true)
-  createdAt       DateTime        @default(now()) @db.Timestamptz
+  defaultLanguage Lang           @default(NE)
+  active          Boolean        @default(true)
+  createdAt       DateTime       @default(now()) @db.Timestamptz
   staff           Staff[]
   academicYears   AcademicYear[]
   classes         ClassSection[]
   students        Student[]
+  taglineEn       String?
+  taglineNe       String?
 }
 
 model Staff {
@@ -63,6 +65,9 @@ model Staff {
   createdAt    DateTime       @default(now()) @db.Timestamptz
   classes      TeacherClass[]
   sessions     Session[]
+  assignments  Assignment[]
+  marks        Mark[]
+  followUps    FollowUp[]
 
   @@unique([id, schoolId])
   @@index([schoolId])
@@ -125,6 +130,9 @@ model Student {
   sessions    Session[]
   runs        MissionRun[]
   attempts    Attempt[]
+  assignments Assignment[]
+  marks       Mark[]
+  followUps   FollowUp[]
 
   @@unique([schoolId, code])
   @@unique([id, schoolId])
@@ -180,11 +188,11 @@ model AuditLog {
 // ---------- Curriculum: version > class > subject > unit > topic > objective > activity ----------
 
 model CurriculumVersion {
-  id        String         @id @default(uuid()) @db.Uuid
-  code      String         @unique
+  id        String            @id @default(uuid()) @db.Uuid
+  code      String            @unique
   nameEn    String
   nameNe    String
-  isCurrent Boolean        @default(false)
+  isCurrent Boolean           @default(false)
   grades    CurriculumGrade[]
 }
 
@@ -236,6 +244,7 @@ model Topic {
   needsReview   Boolean       @default(true) // a teacher has not yet checked it against the curriculum
   objectives    Objective[]
   activities    Activity[]
+  followUps     FollowUp[]
   prerequisites Topic[]       @relation("prerequisites")
   requiredBy    Topic[]       @relation("prerequisites")
 
@@ -256,16 +265,17 @@ model Objective {
 }
 
 model Activity {
-  id        String             @id @default(uuid()) @db.Uuid
-  topicId   String             @db.Uuid
-  topic     Topic              @relation(fields: [topicId], references: [id])
-  template  Template
-  nameEn    String
-  nameNe    String
-  position  Int
-  status    ContentStatus      @default(DRAFT)
-  questions ActivityQuestion[]
-  runs      MissionRun[]
+  id          String             @id @default(uuid()) @db.Uuid
+  topicId     String             @db.Uuid
+  topic       Topic              @relation(fields: [topicId], references: [id])
+  template    Template
+  nameEn      String
+  nameNe      String
+  position    Int
+  status      ContentStatus      @default(DRAFT)
+  questions   ActivityQuestion[]
+  runs        MissionRun[]
+  assignments Assignment[]
 
   @@unique([topicId, position])
 }
@@ -314,26 +324,106 @@ model MissionRun {
 }
 
 model Attempt {
-  id         String     @id @db.Uuid // made on the child's device, so resending is harmless
-  schoolId   String     @db.Uuid
-  studentId  String     @db.Uuid
-  runId      String     @db.Uuid
-  questionId String     @db.Uuid
-  objectiveId String    @db.Uuid
-  student    Student    @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
-  run        MissionRun @relation(fields: [runId, studentId, schoolId], references: [id, studentId, schoolId], onDelete: Cascade)
-  question   Question   @relation(fields: [questionId], references: [id])
-  objective  Objective  @relation(fields: [objectiveId], references: [id])
-  response   Json // the child's first answer, unprocessed
-  correct    Boolean // first answer was right, decided by the server
-  timeMs     Int
-  hints      Int
-  retries    Int
-  difficulty Int // copied from the question at the time
-  answeredAt DateTime   @db.Timestamptz // device clock
-  receivedAt DateTime   @default(now()) @db.Timestamptz // server clock
+  id          String     @id @db.Uuid // made on the child's device, so resending is harmless
+  schoolId    String     @db.Uuid
+  studentId   String     @db.Uuid
+  runId       String     @db.Uuid
+  questionId  String     @db.Uuid
+  objectiveId String     @db.Uuid
+  student     Student    @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  run         MissionRun @relation(fields: [runId, studentId, schoolId], references: [id, studentId, schoolId], onDelete: Cascade)
+  question    Question   @relation(fields: [questionId], references: [id])
+  objective   Objective  @relation(fields: [objectiveId], references: [id])
+  response    Json // the child's first answer, unprocessed
+  correct     Boolean // first answer was right, decided by the server
+  timeMs      Int
+  hints       Int
+  retries     Int
+  difficulty  Int // copied from the question at the time
+  answeredAt  DateTime   @db.Timestamptz // device clock
+  receivedAt  DateTime   @default(now()) @db.Timestamptz // server clock
 
   @@unique([runId, questionId])
   @@index([studentId, objectiveId, receivedAt])
   @@index([schoolId, receivedAt])
+}
+
+// ---------- Teacher decisions, kept apart from practice evidence ----------
+
+model Assignment {
+  id         String    @id @default(uuid()) @db.Uuid
+  schoolId   String    @db.Uuid
+  studentId  String    @db.Uuid
+  activityId String    @db.Uuid
+  staffId    String    @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz
+  doneAt     DateTime? @db.Timestamptz
+  student    Student   @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  staff      Staff     @relation(fields: [staffId, schoolId], references: [id, schoolId])
+  activity   Activity  @relation(fields: [activityId], references: [id])
+
+  @@index([studentId, doneAt])
+}
+
+enum FollowUpKind {
+  NOTE
+  RESOLVED
+}
+
+/// What a teacher did about an item in the attention queue.
+model FollowUp {
+  id        String       @id @default(uuid()) @db.Uuid
+  schoolId  String       @db.Uuid
+  studentId String       @db.Uuid
+  topicId   String?      @db.Uuid // empty: about not playing, rather than a topic
+  staffId   String       @db.Uuid
+  kind      FollowUpKind
+  note      String?
+  createdAt DateTime     @default(now()) @db.Timestamptz
+  student   Student      @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  staff     Staff        @relation(fields: [staffId, schoolId], references: [id, schoolId])
+  topic     Topic?       @relation(fields: [topicId], references: [id])
+
+  @@index([studentId, topicId, createdAt])
+}
+
+enum MarkKind {
+  HANDWRITING
+  ORAL
+  PRACTICAL
+  WRITTEN
+}
+
+/// An official mark. Entered by a teacher, never calculated from games.
+model Mark {
+  id         String       @id @default(uuid()) @db.Uuid
+  schoolId   String       @db.Uuid
+  studentId  String       @db.Uuid
+  staffId    String       @db.Uuid
+  bsYear     Int
+  term       Int
+  subjectKey String
+  kind       MarkKind
+  title      String
+  score      Decimal      @db.Decimal(6, 2)
+  outOf      Int
+  approvedAt DateTime?    @db.Timestamptz
+  createdAt  DateTime     @default(now()) @db.Timestamptz
+  student    Student      @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  staff      Staff        @relation(fields: [staffId, schoolId], references: [id, schoolId])
+  changes    MarkChange[]
+
+  @@index([studentId, bsYear, term])
+}
+
+/// Every change to a mark, with the reason.
+model MarkChange {
+  id       String   @id @default(uuid()) @db.Uuid
+  markId   String   @db.Uuid
+  mark     Mark     @relation(fields: [markId], references: [id], onDelete: Cascade)
+  staffId  String   @db.Uuid
+  oldScore Decimal  @db.Decimal(6, 2)
+  newScore Decimal  @db.Decimal(6, 2)
+  reason   String
+  at       DateTime @default(now()) @db.Timestamptz
 }

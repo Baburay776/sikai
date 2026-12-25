@@ -12,7 +12,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const name = `${t("classN", { n: c.grade })} ${c.section}`;
   return (
     <>
-      <div className="no-print"><Link href={`/teacher/classes/${id}`} className="inline-flex min-h-11 items-center text-rust underline">{name}</Link><h1 className="mb-3 text-3xl">{t("loginCards")}</h1></div>
+      <div className="no-print"><Link href={`/teacher/classes/${id}`} className="link">{name}</Link><h1 className="mb-3 text-3xl">{t("loginCards")}</h1></div>
       <CardMaker classId={id} className={name} school={{ code: c.school.code, name: pick(c.school, lang) }} students={c.students.map(({ id, name, code, avatar }) => ({ id, name, code, avatar }))} lang={lang} />
     </>
   );
