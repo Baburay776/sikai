@@ -1,0 +1,339 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StaffRole {
+  TEACHER
+  SCHOOL_ADMIN
+  SUPER_ADMIN
+}
+
+enum Lang {
+  EN
+  NE
+}
+
+enum ContentStatus {
+  DRAFT
+  REVIEWED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Template {
+  QUIZ
+  MATCH
+  ORDER
+  MEMORY
+  STORY
+}
+
+// ---------- Schools and people ----------
+// Tenant tables carry schoolId, and foreign keys between them include it, so the
+// database itself refuses a row that links two schools.
+
+model School {
+  id              String          @id @default(uuid()) @db.Uuid
+  code            String          @unique
+  nameEn          String
+  nameNe          String
+  defaultLanguage Lang            @default(NE)
+  active          Boolean         @default(true)
+  createdAt       DateTime        @default(now()) @db.Timestamptz
+  staff           Staff[]
+  academicYears   AcademicYear[]
+  classes         ClassSection[]
+  students        Student[]
+}
+
+model Staff {
+  id           String         @id @default(uuid()) @db.Uuid
+  schoolId     String?        @db.Uuid // empty only for SUPER_ADMIN
+  school       School?        @relation(fields: [schoolId], references: [id])
+  role         StaffRole
+  name         String
+  email        String         @unique
+  passwordHash String
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now()) @db.Timestamptz
+  classes      TeacherClass[]
+  sessions     Session[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId])
+}
+
+model AcademicYear {
+  id        String         @id @default(uuid()) @db.Uuid
+  schoolId  String         @db.Uuid
+  school    School         @relation(fields: [schoolId], references: [id])
+  bsYear    Int
+  startsOn  DateTime       @db.Date
+  endsOn    DateTime       @db.Date
+  isCurrent Boolean        @default(false)
+  classes   ClassSection[]
+
+  @@unique([schoolId, bsYear])
+  @@unique([id, schoolId])
+}
+
+model ClassSection {
+  id             String         @id @default(uuid()) @db.Uuid
+  schoolId       String         @db.Uuid
+  school         School         @relation(fields: [schoolId], references: [id])
+  academicYearId String         @db.Uuid
+  academicYear   AcademicYear   @relation(fields: [academicYearId, schoolId], references: [id, schoolId])
+  grade          Int // 1-10
+  section        String         @default("A")
+  teachers       TeacherClass[]
+  enrollments    Enrollment[]
+
+  @@unique([academicYearId, grade, section])
+  @@unique([id, schoolId])
+}
+
+model TeacherClass {
+  schoolId  String       @db.Uuid
+  teacherId String       @db.Uuid
+  classId   String       @db.Uuid
+  teacher   Staff        @relation(fields: [teacherId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  class     ClassSection @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@id([teacherId, classId])
+}
+
+model Student {
+  id          String       @id @default(uuid()) @db.Uuid
+  schoolId    String       @db.Uuid
+  school      School       @relation(fields: [schoolId], references: [id])
+  code        String // short ID printed on the login card
+  name        String
+  avatar      String       @default("panda")
+  pinHash     String
+  cardHash    String?      @unique // SHA-256 of the random QR card token
+  language    Lang         @default(NE)
+  sound       Boolean      @default(true)
+  calmMotion  Boolean      @default(false)
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+  enrollments Enrollment[]
+  sessions    Session[]
+  runs        MissionRun[]
+  attempts    Attempt[]
+
+  @@unique([schoolId, code])
+  @@unique([id, schoolId])
+}
+
+model Enrollment {
+  schoolId  String       @db.Uuid
+  studentId String       @db.Uuid
+  classId   String       @db.Uuid
+  student   Student      @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  class     ClassSection @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  @@id([studentId, classId])
+  @@index([classId])
+}
+
+// ---------- Sign-in ----------
+
+model Session {
+  tokenHash String   @id
+  staffId   String?  @db.Uuid
+  studentId String?  @db.Uuid
+  staff     Staff?   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  student   Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @db.Timestamptz
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@index([staffId])
+  @@index([studentId])
+  @@index([expiresAt])
+}
+
+model LoginThrottle {
+  key         String    @id
+  failures    Int       @default(0)
+  windowStart DateTime  @default(now()) @db.Timestamptz
+  lockedUntil DateTime? @db.Timestamptz
+}
+
+// Kept without foreign keys so the record outlives what it describes.
+model AuditLog {
+  id       String   @id @default(uuid()) @db.Uuid
+  at       DateTime @default(now()) @db.Timestamptz
+  schoolId String?  @db.Uuid
+  staffId  String   @db.Uuid
+  action   String
+  targetId String?
+  detail   Json?
+
+  @@index([schoolId, at])
+}
+
+// ---------- Curriculum: version > class > subject > unit > topic > objective > activity ----------
+
+model CurriculumVersion {
+  id        String         @id @default(uuid()) @db.Uuid
+  code      String         @unique
+  nameEn    String
+  nameNe    String
+  isCurrent Boolean        @default(false)
+  grades    CurriculumGrade[]
+}
+
+model CurriculumGrade {
+  id        String            @id @default(uuid()) @db.Uuid
+  versionId String            @db.Uuid
+  version   CurriculumVersion @relation(fields: [versionId], references: [id])
+  grade     Int
+  subjects  Subject[]
+
+  @@unique([versionId, grade])
+}
+
+model Subject {
+  id       String          @id @default(uuid()) @db.Uuid
+  gradeId  String          @db.Uuid
+  grade    CurriculumGrade @relation(fields: [gradeId], references: [id])
+  key      String
+  nameEn   String
+  nameNe   String
+  position Int
+  units    Unit[]
+
+  @@unique([gradeId, key])
+}
+
+model Unit {
+  id        String  @id @default(uuid()) @db.Uuid
+  subjectId String  @db.Uuid
+  subject   Subject @relation(fields: [subjectId], references: [id])
+  nameEn    String
+  nameNe    String
+  position  Int
+  topics    Topic[]
+
+  @@unique([subjectId, position])
+}
+
+model Topic {
+  id            String        @id @default(uuid()) @db.Uuid
+  unitId        String        @db.Uuid
+  unit          Unit          @relation(fields: [unitId], references: [id])
+  key           String        @unique
+  nameEn        String
+  nameNe        String
+  position      Int
+  lesson        Json // animated lesson slides, see src/lib/content-schema.ts
+  status        ContentStatus @default(DRAFT)
+  needsReview   Boolean       @default(true) // a teacher has not yet checked it against the curriculum
+  objectives    Objective[]
+  activities    Activity[]
+  prerequisites Topic[]       @relation("prerequisites")
+  requiredBy    Topic[]       @relation("prerequisites")
+
+  @@unique([unitId, position])
+}
+
+model Objective {
+  id        String     @id @default(uuid()) @db.Uuid
+  topicId   String     @db.Uuid
+  topic     Topic      @relation(fields: [topicId], references: [id])
+  textEn    String
+  textNe    String
+  position  Int
+  questions Question[]
+  attempts  Attempt[]
+
+  @@unique([topicId, position])
+}
+
+model Activity {
+  id        String             @id @default(uuid()) @db.Uuid
+  topicId   String             @db.Uuid
+  topic     Topic              @relation(fields: [topicId], references: [id])
+  template  Template
+  nameEn    String
+  nameNe    String
+  position  Int
+  status    ContentStatus      @default(DRAFT)
+  questions ActivityQuestion[]
+  runs      MissionRun[]
+
+  @@unique([topicId, position])
+}
+
+model Question {
+  id             String             @id @default(uuid()) @db.Uuid
+  objectiveId    String             @db.Uuid
+  objective      Objective          @relation(fields: [objectiveId], references: [id])
+  key            String             @unique
+  payload        Json // validated by src/lib/content-schema.ts
+  difficulty     Int // 1 easy, 2 medium, 3 hard
+  status         ContentStatus      @default(DRAFT)
+  needsReview    Boolean            @default(true)
+  sourceTextbook String?
+  sourcePage     String?
+  activities     ActivityQuestion[]
+  attempts       Attempt[]
+}
+
+model ActivityQuestion {
+  activityId String   @db.Uuid
+  questionId String   @db.Uuid
+  position   Int
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id])
+
+  @@id([activityId, questionId])
+}
+
+// ---------- Learning evidence ----------
+
+model MissionRun {
+  id          String    @id @db.Uuid // made on the child's device
+  schoolId    String    @db.Uuid
+  studentId   String    @db.Uuid
+  student     Student   @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  activityId  String    @db.Uuid
+  activity    Activity  @relation(fields: [activityId], references: [id])
+  startedAt   DateTime  @default(now()) @db.Timestamptz
+  completedAt DateTime? @db.Timestamptz
+  stars       Int       @default(0)
+  attempts    Attempt[]
+
+  @@unique([id, studentId, schoolId])
+  @@index([studentId, activityId])
+}
+
+model Attempt {
+  id         String     @id @db.Uuid // made on the child's device, so resending is harmless
+  schoolId   String     @db.Uuid
+  studentId  String     @db.Uuid
+  runId      String     @db.Uuid
+  questionId String     @db.Uuid
+  objectiveId String    @db.Uuid
+  student    Student    @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  run        MissionRun @relation(fields: [runId, studentId, schoolId], references: [id, studentId, schoolId], onDelete: Cascade)
+  question   Question   @relation(fields: [questionId], references: [id])
+  objective  Objective  @relation(fields: [objectiveId], references: [id])
+  response   Json // the child's first answer, unprocessed
+  correct    Boolean // first answer was right, decided by the server
+  timeMs     Int
+  hints      Int
+  retries    Int
+  difficulty Int // copied from the question at the time
+  answeredAt DateTime   @db.Timestamptz // device clock
+  receivedAt DateTime   @default(now()) @db.Timestamptz // server clock
+
+  @@unique([runId, questionId])
+  @@index([studentId, objectiveId, receivedAt])
+  @@index([schoolId, receivedAt])
+}

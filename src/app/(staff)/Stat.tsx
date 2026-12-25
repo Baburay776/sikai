@@ -1,0 +1,1 @@
+export const Stat = ({ label, value }: { label: string; value: string }) => <div className="card p-4"><p className="font-display text-3xl font-bold leading-tight">{value}</p><p className="text-muted">{label}</p></div>;

@@ -1,0 +1,21 @@
+import Link from "next/link";
+import { Icon, SubjectBadge } from "@/components/art/Icon";
+import { Pic } from "@/components/art/Pic";
+import { pick, type Lang, type T } from "@/lib/i18n";
+import type { overview } from "@/server/play";
+export type ActivityItem = Awaited<ReturnType<typeof overview>>["activities"][number];
+
+export function Stars({ n }: { n: number }) {
+  return <span className="flex" role="img" aria-label={`${n} / 3 ★`}>{[1, 2, 3].map((i) => <span key={i} style={i > n ? { filter: "grayscale(1)", opacity: 0.25 } : undefined}><Pic name="star" className="size-6" /></span>)}</span>;
+}
+export function ActivityRow({ a, lang, t, tick = false }: { a: ActivityItem; lang: Lang; t: T; tick?: boolean }) {
+  const done = tick ? a.doneToday : a.lastDoneDay !== null;
+  return (
+    <Link href={`/play/${a.id}`} className="card flex items-center gap-3 p-3 transition-transform hover:-translate-y-0.5 sm:gap-4 sm:p-4">
+      <SubjectBadge name={a.subjectKey} />
+      <span className="min-w-0 flex-1"><span className="block font-display text-xl font-bold leading-tight">{pick(a, lang)}</span><span className="block text-base text-muted">{pick(a.topic, lang)} · {t("questionsCount", { n: a.questions })}</span></span>
+      {done ? <span className="flex flex-col items-center"><Stars n={a.stars} /><span className="text-sm font-semibold text-[#3f7a3a]">{t("done")}</span></span>
+        : <span className="grid size-12 shrink-0 place-items-center rounded-full bg-marigold"><Icon name="play" /></span>}
+    </Link>
+  );
+}
