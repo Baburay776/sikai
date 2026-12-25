@@ -31,7 +31,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       <aside className="no-print sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-paper lg:flex">
         <Link href={home} className="mx-auto mt-4 mb-2"><Logo stacked tagline={t("tagline")} /></Link>
         <nav className="px-3"><SideNav items={main} /></nav>
-        <div className="relative mt-auto px-4 pt-4 pb-14">{school}<Pagoda className="absolute inset-x-0 bottom-0 h-28 w-full" /><div className="relative mt-2 flex justify-center"><SignOut label={t("signOut")} className="min-h-11 rounded-full bg-white px-6 font-semibold shadow-card" /></div></div>
+        <div className="relative mt-auto px-4 pt-4 pb-24">{school}<Pagoda className="absolute inset-x-0 bottom-0 h-20 w-full" /><div className="relative mt-2 flex justify-center"><SignOut label={t("signOut")} className="min-h-11 rounded-full bg-white px-6 font-semibold shadow-card" /></div></div>
       </aside>
       <div className="min-w-0">
         <header className="no-print border-b border-line bg-paper">
